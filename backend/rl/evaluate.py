@@ -12,23 +12,25 @@ import sys
 import csv
 import argparse
 import time
+from pathlib import Path
 import numpy as np
 
 # ── Path setup ────────────────────────────────────────────────────────────────
-SCRIPT_DIR  = os.path.dirname(os.path.abspath(__file__))   # backend/rl/
-BACKEND_DIR = os.path.dirname(SCRIPT_DIR)                   # backend/
-sys.path.insert(0, BACKEND_DIR)
-sys.path.insert(0, SCRIPT_DIR)
+RL_DIR      = Path(__file__).resolve().parent        # backend/rl/
+BACKEND_DIR = RL_DIR.parent                          # backend/
+REPO_ROOT   = BACKEND_DIR.parent                     # repo root
+sys.path.insert(0, str(BACKEND_DIR))
+sys.path.insert(0, str(RL_DIR))
 
 from services.sumo_controller import SumoController
-from ddqn_agent import DDQNAgent
+from ml.ddqn_agent import DDQNAgent
 
 
 # ── Network configs ───────────────────────────────────────────────────────────
 NETWORKS = [
     {
         "name":      "simple_intersection",
-        "config":    "../sumo/configs/tls_test.sumocfg",
+        "config":    str(REPO_ROOT / "sumo" / "configs" / "tls_test.sumocfg"),
         "tls_id":    "center",
         "port":      8817,
         "edges": {
@@ -42,7 +44,7 @@ NETWORKS = [
     },
     {
         "name":      "urban_arterial",
-        "config":    "../sumo/configs/urban_arterial.sumocfg",
+        "config":    str(REPO_ROOT / "sumo" / "configs" / "urban_arterial.sumocfg"),
         "tls_id":    "B1",
         "port":      8818,
         "edges": {
@@ -336,7 +338,7 @@ def evaluate(model_path: str, num_episodes: int = 5):
         print(f"  {'Emerg wait (s)':<22} {b_agg['avg_emerg_wait']:>10.2f} {r_agg['avg_emerg_wait']:>10.2f}  {pct(b_agg['avg_emerg_wait'], r_agg['avg_emerg_wait']):>14}")
 
     # ── Save CSV ───────────────────────────────────────────────────────────────
-    out_dir = os.path.join(BACKEND_DIR, "rl", "logs")
+    out_dir = str(RL_DIR / "logs")
     os.makedirs(out_dir, exist_ok=True)
     csv_path = os.path.join(out_dir, "evaluation_results.csv")
 
@@ -381,28 +383,20 @@ def evaluate(model_path: str, num_episodes: int = 5):
 # ── Entry point ───────────────────────────────────────────────────────────────
 
 def main():
+    default_model = str(BACKEND_DIR / "ml" / "ddqn_simple.pth")
     parser = argparse.ArgumentParser(description="Evaluate trained DDQN vs baseline")
-    parser.add_argument("--model",    type=str, default="../backend/ml/ddqn_final.pth",
+    parser.add_argument("--model",    type=str, default=default_model,
                         help="Path to trained model .pth file")
     parser.add_argument("--episodes", type=int, default=5,
                         help="Number of evaluation episodes per network (default: 5)")
     args = parser.parse_args()
 
-    model_path = os.path.abspath(
-        os.path.join(BACKEND_DIR, args.model) if not os.path.isabs(args.model)
-        else args.model
-    )
+    model_path = args.model if os.path.isabs(args.model) else str((BACKEND_DIR / args.model).resolve())
 
     if not os.path.exists(model_path):
-        # Try default location
-        default = os.path.join(BACKEND_DIR, "ml", "ddqn_final.pth")
-        if os.path.exists(default):
-            model_path = default
-        else:
-            print(f"❌ Model not found at: {model_path}")
-            print(f"   Also tried: {default}")
-            print("   Run training first: python rl/train_universal.py")
-            sys.exit(1)
+        print(f"❌ Model not found at: {model_path}")
+        print("   Run training first: python backend/rl/train_universal.py")
+        sys.exit(1)
 
     evaluate(model_path, num_episodes=args.episodes)
 

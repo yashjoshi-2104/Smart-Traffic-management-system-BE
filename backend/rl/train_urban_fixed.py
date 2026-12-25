@@ -14,27 +14,27 @@ SETUP (for GPU machine):
 
 import os
 import sys
+from pathlib import Path
 import torch
 import numpy as np
 from datetime import datetime
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+RL_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = RL_DIR.parent
+REPO_ROOT = BACKEND_DIR.parent
 
-from rl.ddqn_agent import DDQNAgent
+sys.path.insert(0, str(BACKEND_DIR))
+
+from ml.ddqn_agent import DDQNAgent
 from rl.replay_buffer import ReplayBuffer
 from services.sumo_controller import SumoController
 from ml.ddqn_controller import DDQNController
 
-# ============================================================================
-# SET THIS to the absolute path of your DDQN_Training_Package/sumo folder
-# ============================================================================
-SUMO_BASE_PATH = r"C:\Users\Nimish\Downloads\DDQN_Training_Package\DDQN_Training_Package\sumo"
-# Linux example : SUMO_BASE_PATH = "/home/yourname/DDQN_Training_Package/sumo"
-# ============================================================================
+SUMO_BASE_PATH = Path(os.environ.get("SUMO_BASE_PATH", str(REPO_ROOT / "sumo")))
 
 CONFIG = {
     'network':          'urban_arterial',
-    'config_file':      os.path.join(SUMO_BASE_PATH, 'configs', 'urban_arterial.sumocfg'),
+    'config_file':      str(SUMO_BASE_PATH / 'configs' / 'urban_arterial.sumocfg'),
     'tls_id':           'B1',
     'edges': {
         'north': 'B2B1',
@@ -61,8 +61,8 @@ CONFIG = {
     'lr':               0.00005,
     'gamma':            0.99,
     'target_update_freq': 500,
-    'save_path':        'ml/ddqn_urban.pth',
-    'checkpoint_dir':   'rl/checkpoints_urban',
+    'save_path':        str(BACKEND_DIR / 'ml' / 'ddqn_urban.pth'),
+    'checkpoint_dir':   str(RL_DIR / 'checkpoints_urban'),
     'checkpoint_every': 500,
     'print_every':      10,
 }
@@ -98,7 +98,7 @@ def train():
         sys.exit(1)
 
     os.makedirs(CONFIG['checkpoint_dir'], exist_ok=True)
-    os.makedirs('ml', exist_ok=True)
+    os.makedirs(Path(CONFIG['save_path']).parent, exist_ok=True)
 
     agent = DDQNAgent(
         state_dim=CONFIG['state_dim'],

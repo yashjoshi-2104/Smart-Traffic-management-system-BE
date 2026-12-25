@@ -12,7 +12,7 @@
     </grid_network>
 
     <output>
-        <output-file value="C:\Users\777su\Desktop\Smart-Traffic-management-system-BE\sumo\networks\urban_arterial.net.xml"/>
+        <output-file value="sumo/networks/urban_arterial.net.xml"/>
     </output>
 
     <processing>

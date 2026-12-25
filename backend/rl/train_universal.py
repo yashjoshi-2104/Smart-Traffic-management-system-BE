@@ -11,22 +11,22 @@ Usage:
 
 import os
 import sys
+from pathlib import Path
 import time
 import random
 import argparse
 import numpy as np
 
 # ── Path setup ────────────────────────────────────────────────────────────────
-# Script lives in backend/rl/ — backend root is one level up
-SCRIPT_DIR  = os.path.dirname(os.path.abspath(__file__))   # backend/rl/
-BACKEND_DIR = os.path.dirname(SCRIPT_DIR)                   # backend/
-RL_DIR      = SCRIPT_DIR                                    # backend/rl/
+RL_DIR      = Path(__file__).resolve().parent        # backend/rl/
+BACKEND_DIR = RL_DIR.parent                          # backend/
+REPO_ROOT   = BACKEND_DIR.parent                     # repo root
 
-sys.path.insert(0, BACKEND_DIR)   # so 'services' is importable
-sys.path.insert(0, RL_DIR)        # so 'rl.ddqn_agent' is importable
+sys.path.insert(0, str(BACKEND_DIR))   # so 'services' & 'ml' are importable
+sys.path.insert(0, str(RL_DIR))        # so 'replay_buffer' is importable
 
 from services.sumo_controller import SumoController
-from ddqn_agent import DDQNAgent
+from ml.ddqn_agent import DDQNAgent
 from replay_buffer import ReplayBuffer
 
 
@@ -55,14 +55,14 @@ class Config:
 
     # Checkpoints
     CHECKPOINT_FREQ     = 200       # Save every N episodes
-    CHECKPOINT_DIR      = "../rl/checkpoints"
-    FINAL_MODEL_PATH    = "ml/ddqn_simple.pth"  # Where backend loads from
+    CHECKPOINT_DIR      = str(RL_DIR / "checkpoints")
+    FINAL_MODEL_PATH    = str(BACKEND_DIR / "ml" / "ddqn_simple.pth")
 
     # Networks (50/50 split each episode)
     NETWORKS = [
     {
         "name":        "simple_intersection",
-        "config":      "../sumo/configs/tls_test.sumocfg",
+        "config":      str(REPO_ROOT / "sumo" / "configs" / "tls_test.sumocfg"),
         "tls_id":      "center",
         "port_base":   8815,
         "edges": {

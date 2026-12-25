@@ -173,7 +173,7 @@ async def get_simulation_speed():
 async def configure_network(request: NetworkConfigRequest):
     global dual_sim_manager
 
-    valid_networks = ["simple_intersection", "urban_arterial", "complex_grid_3x3"]
+    valid_networks = ["simple_intersection", "urban_arterial"]
     if request.network not in valid_networks:
         raise HTTPException(
             status_code=400,

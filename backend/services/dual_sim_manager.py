@@ -73,15 +73,20 @@ Academic documentation:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 """
 
+from pathlib import Path
+
 from services.sumo_controller import SumoController
 from controllers.fixed_time import FixedTimeController
 from controllers.manual import ManualController
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+REPO_ROOT   = BACKEND_DIR.parent
 
 
 # ── Network configuration map ─────────────────────────────────────────────────
 NETWORK_CONFIGS = {
     "simple_intersection": {
-        "config_file": "../sumo/configs/tls_test.sumocfg",
+        "config_file": str(REPO_ROOT / "sumo" / "configs" / "tls_test.sumocfg"),
         "tls_id": "center",
         "all_tls_ids": ["center"],
         "edges": {
@@ -97,25 +102,8 @@ NETWORK_CONFIGS = {
             "west":  "west_in_0",
         },
     },
-    "complex_grid_3x3": {
-        "config_file": "../sumo/configs/complex_grid_3x3.sumocfg",
-        "tls_id": "B1",
-        "all_tls_ids": ["A1", "B0", "B1", "B2", "C1"],
-        "edges": {
-            "north": "B2B1",
-            "south": "A1B1",
-            "east":  "C1B1",
-            "west":  "B0B1",
-        },
-        "lanes": {
-            "north": "B2B1_0",
-            "south": "A1B1_0",
-            "east":  "C1B1_0",
-            "west":  "B0B1_0",
-        },
-    },
     "urban_arterial": {
-        "config_file": "../sumo/configs/urban_arterial.sumocfg",
+        "config_file": str(REPO_ROOT / "sumo" / "configs" / "urban_arterial.sumocfg"),
         "tls_id": "B1",
         "all_tls_ids": ["A1", "B0", "B1", "B2", "C1"],
         "edges": {
@@ -153,7 +141,6 @@ B1_PHASE_MAP = {0: 0, 1: 2, 2: 4, 3: 6}
 EMERGENCY_DIRECTION_PHASE = {
     "simple_intersection": {"NS": 0, "EW": 2},
     "urban_arterial":      {"NS": 0, "EW": 4},
-    "complex_grid_3x3":    {"NS": 0, "EW": 2},  # fallback — same as simple
 }
 
 # Gateway teleport map (urban arterial only):
@@ -333,10 +320,10 @@ class DualSimManager:
             from ml.ddqn_controller import DDQNController
 
             if self.network_name == "simple_intersection":
-                model_path = "ml/ddqn_simple.pth"
+                model_path = str(BACKEND_DIR / "ml" / "ddqn_simple.pth")
                 phase_map  = None
             elif self.network_name == "urban_arterial":
-                model_path = "ml/ddqn_urban.pth"
+                model_path = str(BACKEND_DIR / "ml" / "ddqn_urban.pth")
                 phase_map  = B1_PHASE_MAP
             else:
                 model_path = self.rl_model_path

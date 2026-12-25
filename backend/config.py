@@ -3,12 +3,15 @@
 Configuration settings for the backend
 """
 
-import os
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parent
+REPO_ROOT = BACKEND_DIR.parent
 
 # SUMO Configuration
-DEFAULT_CONFIG_FILE = "../sumo/configs/tls_test.sumocfg"
-DEFAULT_NETWORK_FILE = "../sumo/networks/single_tls_intersection.net.xml"
-DEFAULT_ROUTE_FILE = "../sumo/routes/tls_test_traffic.rou.xml"
+DEFAULT_CONFIG_FILE = str(REPO_ROOT / "sumo" / "configs" / "tls_test.sumocfg")
+DEFAULT_NETWORK_FILE = str(REPO_ROOT / "sumo" / "networks" / "single_tls_intersection.net.xml")
+DEFAULT_ROUTE_FILE = str(REPO_ROOT / "sumo" / "routes" / "continuous_traffic.rou.xml")
 
 # Server Configuration
 API_HOST = "0.0.0.0"

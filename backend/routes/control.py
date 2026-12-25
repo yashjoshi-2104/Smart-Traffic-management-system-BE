@@ -45,7 +45,7 @@ async def set_manual_phase(request: ManualPhaseRequest):
         raise HTTPException(status_code=400, detail="Simulation not running")
     
     try:
-        dual_sim_manager.apply_manual_control(request.tls_id, request.phase)
+        dual_sim_manager.apply_manual_control(request.phase)
         
         return MessageResponse(
             message=f"Phase set to {request.phase} for {request.tls_id}",
@@ -56,6 +56,8 @@ async def set_manual_phase(request: ManualPhaseRequest):
             }
         )
     
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to set phase: {str(e)}")
 

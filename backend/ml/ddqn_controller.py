@@ -88,19 +88,22 @@ class DDQNController:
             epsilon_decay=1.0,
         )
 
-        # Resolve model path
-        if model_path is None:
-            model_path = os.path.join(os.path.dirname(__file__), "ddqn_final.pth")
+        # Resolve model path (training scripts pass "SKIP_LOAD" to reuse state extraction)
+        if model_path == "SKIP_LOAD":
+            print("ℹ️  Skipping checkpoint load (SKIP_LOAD mode)")
+        else:
+            if model_path is None:
+                model_path = os.path.join(os.path.dirname(__file__), "ddqn_final.pth")
 
-        if not os.path.exists(model_path):
-            raise FileNotFoundError(
-                f"❌ Trained model not found at: {model_path}\n"
-                f"Please copy the trained .pth file to backend/ml/ after training completes."
-            )
+            if not os.path.exists(model_path):
+                raise FileNotFoundError(
+                    f"❌ Trained model not found at: {model_path}\n"
+                    f"Please copy the trained .pth file to backend/ml/ after training completes."
+                )
 
-        print(f"📂 Loading model from: {model_path}")
-        self.agent.load(model_path)
-        self.agent.set_eval_mode()
+            print(f"📂 Loading model from: {model_path}")
+            self.agent.load(model_path)
+            self.agent.set_eval_mode()
         print("✅ DDQN Controller ready (25-value state)!")
         print(f"   Phase map: {self.PHASE_MAP}")
 

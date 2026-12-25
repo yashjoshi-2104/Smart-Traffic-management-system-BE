@@ -6,6 +6,7 @@ Includes pause + resync to prevent desynchronization
 """
 
 import subprocess
+import sys
 import time
 import traci
 from fastapi import APIRouter, HTTPException
@@ -73,12 +74,16 @@ async def open_gui_window(request: GUIOpenRequest):
     "--delay", "100",   # visual delay only, doesn't affect step length
     ]
 
+    popen_kwargs = {}
+    if sys.platform == "win32":
+        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_CONSOLE  # Windows: lets GUI render
+
     try:
         subprocess.Popen(
             sumo_cmd,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            creationflags=subprocess.CREATE_NEW_CONSOLE  # Windows: lets GUI render
+            **popen_kwargs
         )
         print(f"   ✅ sumo-gui launched on port {port}")
     except Exception as e:
