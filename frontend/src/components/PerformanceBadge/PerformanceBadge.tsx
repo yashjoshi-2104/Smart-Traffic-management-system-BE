@@ -1,10 +1,13 @@
+// components/PerformanceBadge/PerformanceBadge.tsx
 import { useTrafficStore } from "../../store/TrafficStore";
 
+// ── Threshold-based RL wait-time status pill ──────────────────────────────────
 export default function PerformanceBadge() {
   const { metricsHistory } = useTrafficStore();
 
   const latestWait = metricsHistory.rl.avg_waiting_time.at(-1) || 0;
 
+  // Thresholds (seconds): ≤8s EXCELLENT, 8–15s GOOD, >15s POOR
   let status = "EXCELLENT";
   let color = "#00e676";
 

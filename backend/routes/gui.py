@@ -74,9 +74,10 @@ async def open_gui_window(request: GUIOpenRequest):
     "--delay", "100",   # visual delay only, doesn't affect step length
     ]
 
+    # ✅ Windows requires CREATE_NEW_CONSOLE for sumo-gui; omit on POSIX to avoid AttributeError
     popen_kwargs = {}
     if sys.platform == "win32":
-        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_CONSOLE  # Windows: lets GUI render
+        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_CONSOLE
 
     try:
         subprocess.Popen(

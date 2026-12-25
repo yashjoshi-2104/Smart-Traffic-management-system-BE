@@ -10,8 +10,10 @@ interface KpiProps {
   lowerIsBetter?: boolean;
 }
 
+// ── KPI card ──────────────────────────────────────────────────────────────────
 function KpiCard({ label, baseline, rl, unit, decimals = 1, lowerIsBetter = true }: KpiProps) {
   const delta   = baseline > 0 ? ((rl - baseline) / baseline) * 100 : 0;
+  // Treat deltas under 0.5% as neutral to prevent colour flicker on noise
   const neutral = Math.abs(delta) < 0.5;
   const improved = lowerIsBetter ? delta < 0 : delta > 0;
   const color   = neutral ? "#a1a1aa" : improved ? "#15803d" : "#b91c1c";
@@ -90,6 +92,7 @@ function KpiCard({ label, baseline, rl, unit, decimals = 1, lowerIsBetter = true
   );
 }
 
+// ── KPI strip ─────────────────────────────────────────────────────────────────
 export default function StatsCards() {
   const { metricsHistory: h } = useTrafficStore();
 

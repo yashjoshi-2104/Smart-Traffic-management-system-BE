@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { simulationAPI } from "../../services/apiClient";
 
+// ── Speed presets ─────────────────────────────────────────────────────────────
 const SPEED_PRESETS = [
   { label: "0.01×", value: 0.01 },
   { label: "0.25×", value: 0.25 },
@@ -15,6 +16,7 @@ interface Props {
   onError?: (msg: string) => void;
 }
 
+// ── Component ─────────────────────────────────────────────────────────────────
 export default function SpeedControl({ disabled, onError }: Props) {
   const [speed,   setSpeed]   = useState(1);
   const [loading, setLoading] = useState(false);

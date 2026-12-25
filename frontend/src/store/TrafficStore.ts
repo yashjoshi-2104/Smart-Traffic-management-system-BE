@@ -1,3 +1,4 @@
+// store/TrafficStore.ts
 import { create } from "zustand";
 import type {
   DualSimState,
@@ -54,17 +55,20 @@ interface TrafficStore {
   resetHistory: () => void;
 }
 
+// ── Store helpers ─────────────────────────────────────────────────────────────
 const emptyMetrics = (): MetricsHistory => ({
   timestamps: [],
   baseline: { avg_speed: [], avg_waiting_time: [], queue_length: [], throughput: [] },
   rl:       { avg_speed: [], avg_waiting_time: [], queue_length: [], throughput: [] },
 });
 
+// Keep rolling window bounded to MAX_HISTORY points so charts stay smooth
 const push = (arr: number[], val: number) => {
   const next = [...arr, val];
   return next.length > MAX_HISTORY ? next.slice(-MAX_HISTORY) : next;
 };
 
+// ── Zustand store ─────────────────────────────────────────────────────────────
 export const useTrafficStore = create<TrafficStore>((set) => ({
   connectionStatus: "disconnected",
   setConnectionStatus: (s) => set({ connectionStatus: s }),
@@ -96,6 +100,7 @@ export const useTrafficStore = create<TrafficStore>((set) => ({
       let isRunning  = raw.is_running ?? true;
       const syncDiff = raw.sync_diff ?? 0;
 
+      // Adapt flat backend WS payload into normalized baseline/RL SimulationState snapshots
       if (isBackendFormat) {
         isRunning = true;
 

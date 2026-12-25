@@ -20,6 +20,7 @@ import torch
 import numpy as np
 from datetime import datetime
 
+# ── Path setup ────────────────────────────────────────────────────────────────
 RL_DIR = Path(__file__).resolve().parent
 BACKEND_DIR = RL_DIR.parent
 REPO_ROOT = BACKEND_DIR.parent
@@ -31,8 +32,10 @@ from rl.replay_buffer import ReplayBuffer
 from services.sumo_controller import SumoController
 from ml.ddqn_controller import DDQNController
 
+# Allow SUMO_BASE_PATH env override; defaults to <repo>/sumo
 SUMO_BASE_PATH = Path(os.environ.get("SUMO_BASE_PATH", str(REPO_ROOT / "sumo")))
 
+# ── Hyperparameters & network config ──────────────────────────────────────────
 CONFIG = {
     'network':          'single_tls_intersection',
     'config_file':      str(SUMO_BASE_PATH / 'configs' / 'tls_test.sumocfg'),
@@ -77,6 +80,7 @@ def print_gpu_info():
         print("   Device: CPU (no GPU detected — training will be slow)")
 
 
+# ── Training loop ─────────────────────────────────────────────────────────────
 def train():
     start_time = datetime.now()
 
@@ -184,6 +188,7 @@ def train():
             if episode % agent.target_update_freq == 0:
                 agent.update_target_network()
 
+            # ── Checkpointing & best model save ────────────────────────────
             if (episode + 1) % CONFIG['checkpoint_every'] == 0:
                 ckpt = f"{CONFIG['checkpoint_dir']}/episode_{episode+1}.pth"
                 torch.save({

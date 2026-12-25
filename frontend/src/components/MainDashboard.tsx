@@ -34,6 +34,7 @@ const BRAND_LETTERS = [
   { char: "1", color: T.green, glow: T.greenGlow  },
 ];
 
+// ── Brand mark & status pills ─────────────────────────────────────────────────
 function BrandMark() {
   return (
     <div className="brand-mark">
@@ -154,6 +155,7 @@ function TopBar() {
   );
 }
 
+// ── Shared layout chrome ──────────────────────────────────────────────────────
 export function SectionHeader({ title, sub, accentColor }: {
   title: string; sub?: string; accentColor: string;
 }) {
@@ -186,6 +188,7 @@ function ErrorToast({ msg, onDismiss }: { msg: string; onDismiss: () => void }) 
   );
 }
 
+// ── Main dashboard ────────────────────────────────────────────────────────────
 export default function MainDashboard() {
   const { isRunning, setIsRunning, resetHistory, setTrafficLights } = useTrafficStore();
   const [globalError, setGlobalError] = useState<string | null>(null);

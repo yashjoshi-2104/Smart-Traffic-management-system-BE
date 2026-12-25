@@ -11,11 +11,13 @@ Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryS
 const BASE_COLOR = "#1d4ed8";
 const RL_COLOR   = "#15803d";
 
+// ── Component ─────────────────────────────────────────────────────────────────
 export default function WaitingTimeChart() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef  = useRef<Chart | null>(null);
   const { metricsHistory: h } = useTrafficStore();
 
+  // ── Chart initialization ──────────────────────────────────────────────────
   useEffect(() => {
     if (!canvasRef.current) return;
     const ctx = canvasRef.current.getContext("2d");
@@ -57,6 +59,7 @@ export default function WaitingTimeChart() {
     return () => { chartRef.current?.destroy(); chartRef.current = null; };
   }, []);
 
+  // ── Sync rolling history without animation ────────────────────────────────
   useEffect(() => {
     if (!chartRef.current) return;
     chartRef.current.data.labels           = h.baseline.avg_waiting_time.map((_,i) => i.toString());
@@ -65,6 +68,7 @@ export default function WaitingTimeChart() {
     chartRef.current.update("none");
   }, [h]);
 
+  // ── Latest snapshot & delta ───────────────────────────────────────────────
   const lastBase = h.baseline.avg_waiting_time.at(-1) ?? 0;
   const lastRl   = h.rl.avg_waiting_time.at(-1)       ?? 0;
   const delta    = lastBase > 0 ? ((lastRl - lastBase) / lastBase) * 100 : 0;

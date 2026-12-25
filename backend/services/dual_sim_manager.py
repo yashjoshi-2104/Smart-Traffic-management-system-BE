@@ -79,6 +79,7 @@ from services.sumo_controller import SumoController
 from controllers.fixed_time import FixedTimeController
 from controllers.manual import ManualController
 
+# ✅ Anchor config & checkpoint paths — works regardless of launch directory
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 REPO_ROOT   = BACKEND_DIR.parent
 

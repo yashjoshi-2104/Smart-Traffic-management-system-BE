@@ -88,7 +88,7 @@ class DDQNController:
             epsilon_decay=1.0,
         )
 
-        # Resolve model path (training scripts pass "SKIP_LOAD" to reuse state extraction)
+        # Resolve model path — training scripts pass "SKIP_LOAD" to reuse 25-value _get_state()
         if model_path == "SKIP_LOAD":
             print("ℹ️  Skipping checkpoint load (SKIP_LOAD mode)")
         else:

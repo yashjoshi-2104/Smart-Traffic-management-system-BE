@@ -1,3 +1,4 @@
+// hooks/useKeyboardShortcuts.tsx
 import { useEffect } from "react";
 import { useTrafficStore } from "../store/TrafficStore";
 
@@ -9,12 +10,12 @@ export default function useKeyboardShortcuts(
 
   useEffect(() => {
     const handleKeyPress = (e: KeyboardEvent) => {
-      // Ignore if typing in input
+      // Skip shortcuts while focus is inside text inputs
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
       }
 
-      // Space: Start/Stop
+      // Space — toggle simulation start / stop
       if (e.code === "Space") {
         e.preventDefault();
         if (isRunning) {

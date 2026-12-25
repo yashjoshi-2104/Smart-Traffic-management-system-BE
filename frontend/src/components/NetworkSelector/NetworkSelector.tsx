@@ -13,6 +13,7 @@ interface Props {
   disabled?: boolean;
 }
 
+// ── Network metadata ──────────────────────────────────────────────────────────
 const ALLOWED_NETWORKS = ["simple_intersection", "urban_arterial"];
 
 const NETWORK_META: Record<string, { label: string; tag: string; desc: string; tls: string }> = {
@@ -30,10 +31,12 @@ const NETWORK_META: Record<string, { label: string; tag: string; desc: string; t
   },
 };
 
+// ── Component ─────────────────────────────────────────────────────────────────
 export const NetworkSelector: React.FC<Props> = ({ disabled = false }) => {
   const [current, setCurrent]   = useState<string>("simple_intersection");
   const [loading, setLoading]   = useState<string | null>(null);
 
+  // Sync active network selection from backend on initial mount
   useEffect(() => {
     fetch("http://localhost:8000/api/simulation/networks")
       .then(r => r.json())
@@ -41,6 +44,7 @@ export const NetworkSelector: React.FC<Props> = ({ disabled = false }) => {
       .catch(() => {});
   }, []);
 
+  // Switching topologies tears down DualSimManager — locked while simulation runs
   const select = async (id: string) => {
     if (id === current || disabled || loading) return;
     setLoading(id);

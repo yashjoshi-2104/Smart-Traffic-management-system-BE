@@ -11,17 +11,20 @@ Chart.register(LineController, LineElement, PointElement, LinearScale, CategoryS
 const BASE_COLOR = "#1d4ed8";
 const RL_COLOR   = "#15803d";
 
+// Traffic-signal severity colour for current halting vehicle count
 function getQueueColor(queue: number): string {
   if (queue <= 3)  return "#16a34a";
   if (queue <= 8)  return "#f59e0b";
   return "#dc2626";
 }
 
+// ── Component ─────────────────────────────────────────────────────────────────
 export default function QueueLengthChart() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef  = useRef<Chart | null>(null);
   const { metricsHistory: h } = useTrafficStore();
 
+  // ── Chart initialization ──────────────────────────────────────────────────
   useEffect(() => {
     if (!canvasRef.current) return;
     const ctx = canvasRef.current.getContext("2d");
@@ -63,6 +66,7 @@ export default function QueueLengthChart() {
     return () => { chartRef.current?.destroy(); chartRef.current = null; };
   }, []);
 
+  // ── Sync rolling history without animation ────────────────────────────────
   useEffect(() => {
     if (!chartRef.current) return;
     chartRef.current.data.labels           = h.baseline.queue_length.map((_,i) => i.toString());
@@ -71,6 +75,7 @@ export default function QueueLengthChart() {
     chartRef.current.update("none");
   }, [h]);
 
+  // ── Latest snapshot & delta ───────────────────────────────────────────────
   const lastBase = h.baseline.queue_length.at(-1) ?? 0;
   const lastRl   = h.rl.queue_length.at(-1)       ?? 0;
   const delta    = lastBase > 0 ? ((lastRl - lastBase) / lastBase) * 100 : 0;

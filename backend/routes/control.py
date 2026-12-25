@@ -12,6 +12,7 @@ dual_sim_manager = None
 router = APIRouter(prefix="/api/control", tags=["control"])
 
 
+# ── Endpoints ──────────────────────────────────────────────────────────────────
 @router.post("/set_mode", response_model=MessageResponse)
 async def set_control_mode(request: SetModeRequest):
     """Set RL simulation control mode"""
@@ -45,6 +46,7 @@ async def set_manual_phase(request: ManualPhaseRequest):
         raise HTTPException(status_code=400, detail="Simulation not running")
     
     try:
+        # ✅ DualSimManager validates & tracks phase for its active primary TLS
         dual_sim_manager.apply_manual_control(request.phase)
         
         return MessageResponse(

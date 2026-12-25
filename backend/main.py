@@ -19,6 +19,7 @@ from config import API_HOST, API_PORT, WS_BROADCAST_INTERVAL
 import state
 
 
+# ── Request schemas ───────────────────────────────────────────────────────────
 class SpeedRequest(BaseModel):
     speed: float
 
@@ -27,6 +28,7 @@ class NetworkConfigRequest(BaseModel):
     network: str
 
 
+# ── App lifespan (startup / shutdown) ─────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("\n🚀 Starting Traffic Management API...")
@@ -41,6 +43,7 @@ async def lifespan(app: FastAPI):
         gui_rl=state.gui_preferences['rl']
     )
 
+    # Inject manager reference into each router module
     simulation_routes.dual_sim_manager = dual_sim_manager
     control_routes.dual_sim_manager    = dual_sim_manager
     metrics_routes.dual_sim_manager    = dual_sim_manager
@@ -54,12 +57,14 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    # Stop active SUMO subprocesses cleanly on server exit
     print("\n🛑 Shutting down...")
     if dual_sim_manager and dual_sim_manager.is_running:
         dual_sim_manager.stop()
     print("✅ Cleanup complete\n")
 
 
+# ── FastAPI app & CORS ────────────────────────────────────────────────────────
 app = FastAPI(
     title="Smart Traffic Management API",
     description="Real-time dual simulation — D-DQN RL agent vs Fixed-time baseline",
@@ -83,6 +88,7 @@ app.include_router(metrics_routes.router)
 app.include_router(gui_routes.router)
 
 
+# ── Health & info endpoints ───────────────────────────────────────────────────
 @app.get("/")
 async def root():
     return {
@@ -101,11 +107,13 @@ async def health_check():
     }
 
 
+# ── WebSocket telemetry broadcast ─────────────────────────────────────────────
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await ws_manager.connect(websocket)
     try:
         while True:
+            # Non-blocking read keeps connection open without stalling telemetry push
             try:
                 await asyncio.wait_for(websocket.receive_text(), timeout=0.1)
             except asyncio.TimeoutError:
@@ -157,8 +165,10 @@ async def websocket_endpoint(websocket: WebSocket):
         ws_manager.disconnect(websocket)
 
 
+# ── Speed & network configuration ─────────────────────────────────────────────
 @app.post("/api/simulation/set_speed")
 async def set_simulation_speed(request: SpeedRequest):
+    # Clamp speed multiplier to safe range — prevents busy-loop CPU spikes
     speed = max(0.1, min(5.0, request.speed))
     state.simulation_speed = speed
     return {"success": True, "speed": state.simulation_speed}
@@ -180,6 +190,7 @@ async def configure_network(request: NetworkConfigRequest):
             detail=f"Invalid network. Must be one of: {valid_networks}"
         )
 
+    # Tear down active simulations before swapping SUMO network configs
     if dual_sim_manager and dual_sim_manager.is_running:
         dual_sim_manager.stop()
 
@@ -227,6 +238,7 @@ async def get_available_networks():
     }
 
 
+# ── Entry point ───────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("main:app", host=API_HOST, port=API_PORT, reload=True, log_level="info")
