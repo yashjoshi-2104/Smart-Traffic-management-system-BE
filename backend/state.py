@@ -1,19 +1,20 @@
 # backend/state.py
 """
-Shared application state
-Imported by both main.py and routes/* to avoid circular dependencies
+Shared runtime state imported across routes and app lifespan.
 """
 
+import os
 import shutil
 
-# Auto-detect if sumo-gui is available
-_sumo_gui_available = shutil.which('sumo-gui') is not None
+# ✅ Headless by default (consistent cross-platform & Docker execution);
+# opt into sumo-gui via ENABLE_SUMO_GUI=1 (when binary is installed) or per-start payload
+_gui_opt_in = os.environ.get("ENABLE_SUMO_GUI", "").lower() in ("1", "true", "yes")
+_sumo_gui_available = shutil.which("sumo-gui") is not None
 
-# GUI preferences — RL always gets GUI if available, baseline always headless
 gui_preferences = {
-    'baseline': False,
-    'rl': _sumo_gui_available   # Auto-launch GUI for RL if sumo-gui exists
+    "baseline": False,
+    "rl":       _gui_opt_in and _sumo_gui_available,
 }
 
-# Simulation speed multiplier
+# Simulation speed multiplier clamped to [0.1, 5.0]
 simulation_speed = 1.0

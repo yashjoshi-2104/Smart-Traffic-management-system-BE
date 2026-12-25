@@ -1,14 +1,18 @@
 # backend/models/__init__.py
 from models.api_models import (
-    StartSimulationRequest,
-    SimulationStatus,
+    MessageResponse,
     MetricsResponse,
-    MessageResponse
+    NetworkConfigRequest,
+    SimulationStatus,
+    SpeedRequest,
+    StartSimulationRequest,
 )
 
 __all__ = [
-    'StartSimulationRequest',
-    'SimulationStatus',
-    'MetricsResponse',
-    'MessageResponse'
+    "StartSimulationRequest",
+    "SpeedRequest",
+    "NetworkConfigRequest",
+    "SimulationStatus",
+    "MetricsResponse",
+    "MessageResponse",
 ]

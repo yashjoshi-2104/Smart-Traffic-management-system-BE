@@ -41,10 +41,9 @@ class WebSocketManager:
         # Convert to JSON
         message_json = json.dumps(message)
         
-        # Send to all connections
+        # Snapshot connections before awaiting sends to avoid set-size-changed RuntimeError
         disconnected = set()
-        
-        for connection in self.active_connections:
+        for connection in list(self.active_connections):
             try:
                 await connection.send_text(message_json)
             except Exception as e:
