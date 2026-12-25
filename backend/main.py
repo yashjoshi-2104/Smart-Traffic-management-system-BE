@@ -14,7 +14,6 @@ from services.websocket_handler import ws_manager
 import routes.simulation as simulation_routes
 import routes.control as control_routes
 import routes.metrics as metrics_routes
-import routes.gui as gui_routes
 from config import API_HOST, API_PORT, WS_BROADCAST_INTERVAL
 import state
 
@@ -47,7 +46,6 @@ async def lifespan(app: FastAPI):
     simulation_routes.dual_sim_manager = dual_sim_manager
     control_routes.dual_sim_manager    = dual_sim_manager
     metrics_routes.dual_sim_manager    = dual_sim_manager
-    gui_routes.dual_sim_manager        = dual_sim_manager
 
     print("✅ Simulation manager initialized")
     print(f"✅ API ready at http://{API_HOST}:{API_PORT}")
@@ -85,7 +83,6 @@ app.add_middleware(
 app.include_router(simulation_routes.router)
 app.include_router(control_routes.router)
 app.include_router(metrics_routes.router)
-app.include_router(gui_routes.router)
 
 
 # ── Health & info endpoints ───────────────────────────────────────────────────
@@ -149,7 +146,7 @@ async def websocket_endpoint(websocket: WebSocket):
                         },
                         'metrics':       metrics,
                         'traffic_lights': tls_phases,
-                        'rl_mode':       'rl',   # always RL — mode selector removed
+                        'rl_mode':       dual_sim_manager.rl_mode,
                         'emergency':     emergency_status
                     })
 
@@ -204,7 +201,6 @@ async def configure_network(request: NetworkConfigRequest):
         simulation_routes.dual_sim_manager = dual_sim_manager
         control_routes.dual_sim_manager    = dual_sim_manager
         metrics_routes.dual_sim_manager    = dual_sim_manager
-        gui_routes.dual_sim_manager        = dual_sim_manager
 
         return {
             "status":  "success",

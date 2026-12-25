@@ -1,7 +1,7 @@
 # backend/services/dual_sim_manager.py
 """
 DualSimManager - Orchestrates two parallel SUMO simulations
-One baseline (fixed-time control), one with RL/manual control
+One baseline (fixed-time control), one with DDQN RL control
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 EMERGENCY VEHICLE HANDLING — IMPLEMENTATION NOTES
@@ -77,7 +77,6 @@ from pathlib import Path
 
 from services.sumo_controller import SumoController
 from controllers.fixed_time import FixedTimeController
-from controllers.manual import ManualController
 
 # ✅ Anchor config & checkpoint paths — works regardless of launch directory
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -218,12 +217,12 @@ class DualSimManager:
 
         self.baseline_controller    = None
         self.rl_fixed_controller    = None
-        self.rl_manual_controller   = None
         self.rl_agent_controller    = None
 
         self.is_running        = False
         self.step_count        = 0
-        self.rl_mode           = "fixed"
+        # ✅ Default to RL mode so live runs drive DDQN instead of fixed-time baseline
+        self.rl_mode           = "rl"
         self.rl_model_path     = rl_model_path
         self.has_trained_model = False
 
@@ -315,8 +314,6 @@ class DualSimManager:
             self.rl_fixed_controller = FixedTimeController(self.tls_id)
             print("  ✅ Baseline: FixedTimeController (4-phase default cycle)")
 
-        self.rl_manual_controller = ManualController(self.tls_id)
-
         try:
             from ml.ddqn_controller import DDQNController
 
@@ -341,11 +338,13 @@ class DualSimManager:
                 phase_map=phase_map,
             )
             self.has_trained_model = True
+            self.rl_mode           = "rl"
             print("  ✅ RL: DDQN Controller loaded")
         except Exception as e:
             print(f"  ⚠️  No trained model — using fixed fallback. Error: {e}")
             self.rl_agent_controller = None
             self.has_trained_model   = False
+            self.rl_mode           = "fixed"
 
         print(f"  ✅ RL: Controllers ready (mode: {self.rl_mode})")
 
@@ -495,21 +494,13 @@ class DualSimManager:
         else:
             baseline_phase = self.baseline_controller.get_action()
 
-        # ── STEP 3: RL phase — emergency overrides all controller modes ───────
+        # ── STEP 3: RL phase — emergency overrides trained DDQN controller ────
         if self._rl_emergency_active and self._rl_forced_phase is not None:
             rl_phase = self._rl_forced_phase
+        elif self.has_trained_model and self.rl_agent_controller:
+            rl_phase = self.rl_agent_controller.get_action()
         else:
-            if self.rl_mode == "fixed":
-                rl_phase = self.rl_fixed_controller.get_action()
-            elif self.rl_mode == "manual":
-                rl_phase = self.rl_manual_controller.get_action()
-            elif self.rl_mode == "rl":
-                if self.has_trained_model and self.rl_agent_controller:
-                    rl_phase = self.rl_agent_controller.get_action()
-                else:
-                    rl_phase = self.rl_fixed_controller.get_action()
-            else:
-                rl_phase = 0
+            rl_phase = self.rl_fixed_controller.get_action()
 
         # ── STEP 4: Apply phases to primary TLS on both sims ──────────────────
         self.baseline_sumo.set_traffic_light_phase(self.tls_id, baseline_phase)
@@ -539,19 +530,6 @@ class DualSimManager:
 
         self.step_count += 1
         return self.baseline_sumo.get_state(), self.rl_sumo.get_state()
-
-    # ── Resync after GUI relaunch ─────────────────────────────────────────────
-    def resync_rl_to_baseline(self):
-        baseline_time = self.baseline_sumo.get_state()["time"]
-        rl_time       = self.rl_sumo.get_state()["time"]
-        if rl_time >= baseline_time:
-            return
-        print(f"   ⏩ Fast-forwarding RL from {rl_time:.1f}s → {baseline_time:.1f}s...")
-        steps = 0
-        while self.rl_sumo.get_state()["time"] < baseline_time:
-            self.rl_sumo.step()
-            steps += 1
-        print(f"   ✅ RL resynced in {steps} steps")
 
     # ── Detailed states ───────────────────────────────────────────────────────
     def get_detailed_states(self):
@@ -626,19 +604,6 @@ class DualSimManager:
             "stopped_vehicles":   stopped,
             "stopped_percentage": stopped / n * 100,
         }
-
-    # ── Control ───────────────────────────────────────────────────────────────
-    def set_rl_mode(self, mode):
-        valid = ["fixed", "manual", "rl"]
-        if mode not in valid:
-            raise ValueError(f"Invalid mode. Must be one of: {valid}")
-        self.rl_mode = mode
-        print(f"✅ RL simulation mode set to: {mode}")
-
-    def apply_manual_control(self, phase):
-        if not self.is_running:
-            raise Exception("Simulations not running")
-        self.rl_manual_controller.set_phase(phase)
 
     # ── Emergency status ──────────────────────────────────────────────────────
     def get_emergency_status(self):
