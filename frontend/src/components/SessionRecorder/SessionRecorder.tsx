@@ -17,10 +17,18 @@ export default function SessionRecorder() {
     const session = {
       timestamp: Date.now(),
       duration:  metricsHistory.baseline.avg_speed.length,
-      data:      JSON.parse(JSON.stringify(metricsHistory)),
+      data:      structuredClone(metricsHistory),
     };
-    const existing   = localStorage.getItem("traffic_recordings");
-    const recordings = existing ? JSON.parse(existing) : [];
+    const existing = localStorage.getItem("traffic_recordings");
+    let recordings: Array<typeof session> = [];
+    if (existing) {
+      try {
+        const parsed = JSON.parse(existing);
+        if (Array.isArray(parsed)) recordings = parsed;
+      } catch {
+        recordings = [];
+      }
+    }
     recordings.push(session);
     localStorage.setItem("traffic_recordings", JSON.stringify(recordings));
     setSavedCount(recordings.length);
@@ -52,7 +60,7 @@ export default function SessionRecorder() {
     downloadBlob(blob, `traffic_metrics_${Date.now()}.csv`);
   };
 
-  const downloadJSON = (data: any, filename: string) => {
+  const downloadJSON = <T,>(data: T, filename: string) => {
     downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type:"application/json" }), filename);
   };
 

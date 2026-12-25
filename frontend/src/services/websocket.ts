@@ -1,7 +1,9 @@
 // services/websocket.ts
-import type { DualSimState } from "../types";
+import type { BackendStateMessage, DualSimState } from "../types";
+import { WS_URL } from "./apiClient";
 
-type Listener = (state: DualSimState) => void;
+type IncomingState = DualSimState | BackendStateMessage;
+type Listener = (state: IncomingState) => void;
 type StatusListener = (status: "connected" | "disconnected" | "connecting") => void;
 
 // ── WebSocket client (auto-reconnect with exponential backoff) ────────────────
@@ -35,14 +37,13 @@ class TrafficWebSocket {
     };
 
     this.ws.onmessage = (event) => {
-  try {
-    const data: DualSimState = JSON.parse(event.data);
-    console.log("📨 WS message:", JSON.stringify(data).slice(0, 200));
-    this.listeners.forEach((fn) => fn(data));
-  } catch {
-    console.error("WS parse error", event.data);
-  }
-};
+      try {
+        const data = JSON.parse(event.data) as IncomingState;
+        this.listeners.forEach((fn) => fn(data));
+      } catch (err) {
+        console.error("WS parse error", err);
+      }
+    };
 
     // Reconnect automatically with 1.5× backoff capped at 15s unless intentionally closed
     this.ws.onclose = () => {
@@ -82,5 +83,5 @@ class TrafficWebSocket {
   }
 }
 
-export const trafficWS = new TrafficWebSocket("ws://localhost:8000/ws");
+export const trafficWS = new TrafficWebSocket(WS_URL);
 export default trafficWS;

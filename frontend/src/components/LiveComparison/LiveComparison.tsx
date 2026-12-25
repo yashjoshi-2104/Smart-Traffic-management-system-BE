@@ -1,5 +1,6 @@
 // components/LiveComparison/LiveComparison.tsx
 import { useTrafficStore } from "../../store/TrafficStore";
+import type { EmergencyData } from "../../types";
 
 const T = {
   red:      "#dc2626",
@@ -69,7 +70,7 @@ function Row({ label, baseline, rl, unit = "", lowerIsBetter = true, decimals = 
 }
 
 // ── Emergency panel ───────────────────────────────────────────────────────────
-function EmergencyPanel({ emergency }: { emergency: any }) {
+function EmergencyPanel({ emergency }: { emergency: EmergencyData | null }) {
   const b = emergency?.baseline;
   const r = emergency?.rl;
   const hasEmergency = b?.has_emergency || r?.has_emergency;

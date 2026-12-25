@@ -1,163 +1,31 @@
 // components/MainDashboard.tsx
-import { useWebSocket } from "../hooks/useWebSocket";
-import ControlPanel from "./ControlPanel/ControlPanel";
-import MetricsComparison from "./MetricsComparison/MetricsComparison";
-import LiveComparison from "./LiveComparison/LiveComparison";
-import { useTrafficStore } from "../store/TrafficStore";
 import { useState } from "react";
-import StatsCards from "./StatsCards/StatsCards";
-import PerformanceBadge from "./PerformanceBadge/PerformanceBadge";
-import useKeyboardShortcuts from "../hooks/useKeyboardShortcuts";
-import { startSimulation, stopSimulation, getTrafficLights } from "../services/apiClient";
+import ControlPanel from "./ControlPanel/ControlPanel";
+import LiveComparison from "./LiveComparison/LiveComparison";
+import MetricsComparison from "./MetricsComparison/MetricsComparison";
+import { NetworkSelector } from "./NetworkSelector/NetworkSelector";
 import SessionRecorder from "./SessionRecorder/SessionRecorder";
-import { NetworkSelector } from './NetworkSelector/NetworkSelector';
+import StatsCards from "./StatsCards/StatsCards";
+import TopBar from "./TopBar";
+import useKeyboardShortcuts from "../hooks/useKeyboardShortcuts";
+import { getTrafficLights, startSimulation, stopSimulation } from "../services/apiClient";
+import { useTrafficStore } from "../store/TrafficStore";
 
-// ── Traffic light signal colours ──────────────────────────────────────────────
 const T = {
-  red:       "#dc2626",
-  redBg:     "rgba(220,38,38,0.08)",
-  redGlow:   "rgba(220,38,38,0.3)",
-  amber:     "#f59e0b",
-  amberBg:   "rgba(245,158,11,0.08)",
-  amberGlow: "rgba(245,158,11,0.3)",
-  green:     "#16a34a",
-  greenBg:   "rgba(22,163,74,0.08)",
-  greenGlow: "rgba(22,163,74,0.3)",
+  red:   "#dc2626",
+  amber: "#f59e0b",
+  green: "#16a34a",
 };
 
-const BRAND_LETTERS = [
-  { char: "V", color: T.red,   glow: T.redGlow   },
-  { char: "E", color: T.amber, glow: T.amberGlow  },
-  { char: "I", color: T.green, glow: T.greenGlow  },
-  { char: "G", color: T.red,   glow: T.redGlow    },
-  { char: "_", color: T.amber, glow: T.amberGlow  },
-  { char: "1", color: T.green, glow: T.greenGlow  },
-];
-
-// ── Brand mark & status pills ─────────────────────────────────────────────────
-function BrandMark() {
-  return (
-    <div className="brand-mark">
-      <span className="brand-icon">◈</span>
-      <div className="brand-letters">
-        {BRAND_LETTERS.map(({ char, color, glow }, i) => (
-          <div key={i} className="brand-cell">
-            <span className="brand-char" style={{ color, textShadow: `0 0 8px ${glow}` }}>
-              {char}
-            </span>
-            <div className="brand-lamp" style={{ background: color, boxShadow: `0 0 5px ${glow}` }} />
-          </div>
-        ))}
-      </div>
-      <span className="brand-sub">Smart Signal Management System</span>
-      <style>{`
-        .brand-mark { display:flex; align-items:center; gap:8px; flex-shrink:0; }
-        .brand-icon { font-size:14px; color:${T.amber}; filter:drop-shadow(0 0 5px ${T.amberGlow}); line-height:1; flex-shrink:0; }
-        .brand-letters { display:flex; gap:2px; align-items:flex-end; }
-        .brand-cell { display:flex; flex-direction:column; align-items:center; gap:2px; background:#27272a; border:1px solid #3f3f46; padding:2px 4px 3px; border-radius:2px; }
-        .brand-char { font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:800; letter-spacing:0; line-height:1; }
-        .brand-lamp { width:4px; height:4px; border-radius:50%; }
-        .brand-sub { font-family:'JetBrains Mono',monospace; font-size:7px; color:#52525b; letter-spacing:0.06em; display:none; }
-        @media (min-width:1200px) { .brand-sub { display:inline; } }
-      `}</style>
-    </div>
-  );
-}
-
-function StatusPill({ label, value, color = "#71717a", glow = false }: {
-  label: string; value: string; color?: string; glow?: boolean;
-}) {
-  return (
-    <div className="sp">
-      <span className="sp-label">{label}</span>
-      <span className="sp-value" style={{ color, textShadow: glow ? `0 0 8px ${color}` : "none" }}>{value}</span>
-      <style>{`
-        .sp { display:flex; align-items:center; gap:5px; background:#27272a; border:1px solid #3f3f46; padding:3px 10px; border-radius:3px; flex-shrink:0; }
-        .sp-label { font-family:'JetBrains Mono',monospace; font-size:8px; color:#52525b; letter-spacing:0.1em; font-weight:700; }
-        .sp-value { font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:800; }
-      `}</style>
-    </div>
-  );
-}
-
-function TopbarSignal({ isRunning, isLive }: { isRunning: boolean; isLive: boolean }) {
-  return (
-    <div className="tb-signal">
-      {[
-        { c: T.red,   active: !isRunning },
-        { c: T.amber, active: isRunning && !isLive },
-        { c: T.green, active: isRunning && isLive  },
-      ].map(({ c, active }, i) => (
-        <div key={i} className="tb-signal-dot" style={{
-          background: active ? c : `${c}25`,
-          boxShadow: active ? `0 0 8px ${c}88` : "none",
-          animation: active && c === T.green ? "signal-pulse 2s ease-in-out infinite" :
-                     active && c === T.amber ? "amber-pulse 1.5s ease-in-out infinite" :
-                     active && c === T.red   ? "red-pulse 1s ease-in-out infinite" : "none",
-        }} />
-      ))}
-      <style>{`
-        .tb-signal { display:flex; flex-direction:column; gap:3px; padding:5px 7px; background:#27272a; border:1px solid #3f3f46; border-radius:4px; flex-shrink:0; }
-        .tb-signal-dot { width:7px; height:7px; border-radius:50%; transition:all 0.3s; }
-      `}</style>
-    </div>
-  );
-}
-
-// ── Top Bar ───────────────────────────────────────────────────────────────────
-function TopBar() {
-  const { connectionStatus, isLive, isRunning, syncDiff } = useWebSocket();
-  const { baseline } = useTrafficStore();
-
-  const connColor =
-    connectionStatus === "connected"  ? T.green :
-    connectionStatus === "connecting" ? T.amber  : T.red;
-  const connLabel =
-    connectionStatus === "connected"  ? "CONNECTED" :
-    connectionStatus === "connecting" ? "CONNECTING…" : "OFFLINE";
-
-  return (
-    <header className="top-bar">
-      <BrandMark />
-      <div className="tb-sep" />
-      <div className="tb-pills">
-        <StatusPill label="STATUS" value={isRunning ? "RUNNING" : "IDLE"} color={isRunning ? T.green : "#71717a"} glow={isRunning} />
-        <StatusPill label="RL ALGO" value="D-DQN" color={T.amber} />
-        <StatusPill label="STEP"   value={baseline?.step?.toLocaleString() ?? "—"} />
-        <StatusPill label="SYNC"   value={`${(syncDiff ?? 0).toFixed(3)}s`} color={(syncDiff ?? 0) < 0.1 ? T.green : T.amber} />
-        {isRunning && <PerformanceBadge />}
-      </div>
-      <TopbarSignal isRunning={isRunning} isLive={isLive} />
-      <div className="tb-conn">
-        <div className="tb-conn-dot" style={{ background: connColor, boxShadow: `0 0 8px ${connColor}88` }} />
-        <span className="tb-conn-label" style={{ color: connColor }}>{connLabel}</span>
-      </div>
-      <style>{`
-        .top-bar {
-          height: 50px;
-          background: #18181b;
-          border-top: 2px solid transparent;
-          border-bottom: 3px solid transparent;
-          border-image: linear-gradient(90deg, ${T.red} 0%, ${T.red} 33.3%, ${T.amber} 33.3%, ${T.amber} 66.6%, ${T.green} 66.6%, ${T.green} 100%) 1;
-          display: flex;
-          align-items: center;
-          padding: 0 18px;
-          gap: 12px;
-          flex-shrink: 0;
-        }
-        .tb-sep { width:1px; height:26px; background:#3f3f46; flex-shrink:0; }
-        .tb-pills { display:flex; gap:5px; flex:1; align-items:center; flex-wrap:wrap; }
-        .tb-conn { display:flex; align-items:center; gap:7px; flex-shrink:0; margin-left:8px; }
-        .tb-conn-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
-        .tb-conn-label { font-family:'JetBrains Mono',monospace; font-size:10px; font-weight:700; letter-spacing:0.1em; }
-      `}</style>
-    </header>
-  );
-}
-
 // ── Shared layout chrome ──────────────────────────────────────────────────────
-export function SectionHeader({ title, sub, accentColor }: {
-  title: string; sub?: string; accentColor: string;
+export function SectionHeader({
+  title,
+  sub,
+  accentColor,
+}: {
+  title: string;
+  sub?: string;
+  accentColor: string;
 }) {
   return (
     <div className="sh">
@@ -190,10 +58,12 @@ function ErrorToast({ msg, onDismiss }: { msg: string; onDismiss: () => void }) 
 
 // ── Main dashboard ────────────────────────────────────────────────────────────
 export default function MainDashboard() {
-  const { isRunning, setIsRunning, resetHistory, setTrafficLights } = useTrafficStore();
+  const { isRunning, isConfiguring, setIsRunning, resetHistory, setTrafficLights } =
+    useTrafficStore();
   const [globalError, setGlobalError] = useState<string | null>(null);
 
   const handleStart = async () => {
+    if (isConfiguring) return;
     try {
       await startSimulation();
       const tls = await getTrafficLights();
@@ -226,7 +96,7 @@ export default function MainDashboard() {
           <SectionHeader title="CONTROL" sub="simulation settings" accentColor={T.red} />
           <div className="left-scroll">
             <div className="left-section">
-              <NetworkSelector disabled={isRunning} />
+              <NetworkSelector disabled={isRunning} onError={setGlobalError} />
             </div>
             <div className="left-divider" />
             <ControlPanel />

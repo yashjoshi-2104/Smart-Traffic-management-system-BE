@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { simulationAPI } from "../../services/apiClient";
 
-// ── Speed presets ─────────────────────────────────────────────────────────────
+// ── Speed presets (aligned with backend [0.1, 5.0] clamp) ────────────────────
 const SPEED_PRESETS = [
-  { label: "0.01×", value: 0.01 },
+  { label: "0.1×",  value: 0.1  },
   { label: "0.25×", value: 0.25 },
   { label: "0.5×",  value: 0.5  },
   { label: "1×",    value: 1    },

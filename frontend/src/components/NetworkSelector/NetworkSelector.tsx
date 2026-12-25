@@ -1,16 +1,11 @@
 // components/NetworkSelector/NetworkSelector.tsx
-import React, { useState, useEffect } from "react";
-
-interface Network {
-  id: string;
-  name: string;
-  description: string;
-  intersections: number;
-  complexity: string;
-}
+import React, { useEffect, useState } from "react";
+import { simulationAPI } from "../../services/apiClient";
+import { useTrafficStore } from "../../store/TrafficStore";
 
 interface Props {
   disabled?: boolean;
+  onError?: (msg: string) => void;
 }
 
 // ── Network metadata ──────────────────────────────────────────────────────────
@@ -32,38 +27,46 @@ const NETWORK_META: Record<string, { label: string; tag: string; desc: string; t
 };
 
 // ── Component ─────────────────────────────────────────────────────────────────
-export const NetworkSelector: React.FC<Props> = ({ disabled = false }) => {
-  const [current, setCurrent]   = useState<string>("simple_intersection");
-  const [loading, setLoading]   = useState<string | null>(null);
+export const NetworkSelector: React.FC<Props> = ({ disabled = false, onError }) => {
+  const [current, setCurrent] = useState<string>("simple_intersection");
+  const [loading, setLoading] = useState<string | null>(null);
+  const setIsConfiguring      = useTrafficStore((s) => s.setIsConfiguring);
 
   // Sync active network selection from backend on initial mount
   useEffect(() => {
-    fetch("http://localhost:8000/api/simulation/networks")
-      .then(r => r.json())
-      .then(d => { if (d.current) setCurrent(d.current); })
-      .catch(() => {});
+    simulationAPI
+      .getNetworks()
+      .then((d) => {
+        if (d.current) setCurrent(d.current);
+      })
+      .catch((err) => {
+        console.error("Failed to fetch available networks:", err);
+      });
   }, []);
 
-  // Switching topologies tears down DualSimManager — locked while simulation runs
+  // Switching topologies tears down DualSimManager — lock START while configuring
   const select = async (id: string) => {
     if (id === current || disabled || loading) return;
     setLoading(id);
+    setIsConfiguring(true);
     try {
-      const r = await fetch("http://localhost:8000/api/simulation/configure", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ network: id }),
-      });
-      if (r.ok) setCurrent(id);
-    } catch {}
-    finally { setLoading(null); }
+      await simulationAPI.configure(id);
+      setCurrent(id);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to switch network";
+      console.error("Failed to configure network:", err);
+      onError?.(msg);
+    } finally {
+      setLoading(null);
+      setIsConfiguring(false);
+    }
   };
 
   return (
     <div className="ns-wrap">
       <span className="ns-label">NETWORK</span>
       <div className="ns-buttons">
-        {ALLOWED_NETWORKS.map(id => {
+        {ALLOWED_NETWORKS.map((id) => {
           const meta   = NETWORK_META[id];
           const active = current === id;
           const busy   = loading === id;
@@ -75,19 +78,26 @@ export const NetworkSelector: React.FC<Props> = ({ disabled = false }) => {
               disabled={disabled || !!loading}
             >
               <div className="ns-btn-top">
-                {/* Active dot */}
-                <div className="ns-btn-dot" style={{
-                  background: active ? "#1d4ed8" : "#e2ddd5",
-                  boxShadow:  active ? "0 0 6px rgba(29,78,216,0.4)" : "none",
-                }} />
+                <div
+                  className="ns-btn-dot"
+                  style={{
+                    background: active ? "#1d4ed8" : "#e2ddd5",
+                    boxShadow:  active ? "0 0 6px rgba(29,78,216,0.4)" : "none",
+                  }}
+                />
                 <span className="ns-btn-label" style={{ color: active ? "#1d4ed8" : "#3f3f46" }}>
                   {busy ? "Switching…" : meta.label}
                 </span>
-                <span className="ns-btn-tag" style={{
-                  color:      active ? "#1d4ed8" : "#a1a1aa",
-                  background: active ? "#eff6ff" : "#f2f1ec",
-                  borderColor: active ? "#dbeafe" : "#e2ddd5",
-                }}>{meta.tag}</span>
+                <span
+                  className="ns-btn-tag"
+                  style={{
+                    color:       active ? "#1d4ed8" : "#a1a1aa",
+                    background:  active ? "#eff6ff" : "#f2f1ec",
+                    borderColor: active ? "#dbeafe" : "#e2ddd5",
+                  }}
+                >
+                  {meta.tag}
+                </span>
               </div>
               <span className="ns-btn-desc">{meta.desc}</span>
             </button>

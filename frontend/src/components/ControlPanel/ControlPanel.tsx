@@ -1,7 +1,7 @@
 // components/ControlPanel/ControlPanel.tsx
 import { useState } from "react";
 import { useTrafficStore } from "../../store/TrafficStore";
-import { startSimulation, stopSimulation, getTrafficLights } from "../../services/apiClient";
+import { API_BASE_URL, getTrafficLights, startSimulation, stopSimulation } from "../../services/apiClient";
 import SpeedControl from "./SpeedControl";
 
 const T = {
@@ -18,14 +18,21 @@ const T = {
 };
 
 export default function ControlPanel() {
-  const { isRunning, setIsRunning, resetHistory, setTrafficLights, connectionStatus } =
-    useTrafficStore();
+  const {
+    isRunning,
+    isConfiguring,
+    setIsRunning,
+    resetHistory,
+    setTrafficLights,
+    connectionStatus,
+  } = useTrafficStore();
   const [loading, setLoading] = useState<"start" | "stop" | null>(null);
   const [error, setError]     = useState<string | null>(null);
 
   const connOk = connectionStatus === "connected";
 
   const handleStart = async () => {
+    if (isConfiguring) return;
     setLoading("start");
     setError(null);
     try {
@@ -66,7 +73,7 @@ export default function ControlPanel() {
           {connectionStatus === "connecting"   && "CONNECTING…"}
           {connectionStatus === "disconnected" && "OFFLINE"}
         </span>
-        <span className="cp-conn-ws">ws://localhost:8000</span>
+        <span className="cp-conn-ws">{API_BASE_URL.replace(/^http/, "ws")}</span>
       </div>
 
       {/* ── Simulation section ── */}
@@ -76,7 +83,7 @@ export default function ControlPanel() {
           <button
             className="cp-btn cp-start"
             onClick={handleStart}
-            disabled={isRunning || loading !== null || !connOk}
+            disabled={isRunning || isConfiguring || loading !== null || !connOk}
           >
             <span>▶</span>
             {loading === "start" ? "STARTING…" : "START"}
