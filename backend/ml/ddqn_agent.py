@@ -148,69 +148,67 @@ class DDQNAgent:
             q_values = self.policy_net(state_tensor)
             return q_values.argmax().item()
     
-    def train(self, batch: Tuple[np.ndarray, np.ndarray, np.ndarray, 
-                                   np.ndarray, np.ndarray]) -> float:
+    def train(
+        self,
+        batch: Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray],
+        decay_epsilon: bool = False,
+    ) -> float:
         """
-        Train the agent on a batch of experiences using DDQN algorithm
-        
+        Train the agent on a batch of experiences using DDQN algorithm.
+
         DDQN Key Difference from DQN:
         - DQN: target = reward + gamma * max(target_net(next_state))
         - DDQN: best_action = argmax(policy_net(next_state))
                 target = reward + gamma * target_net(next_state)[best_action]
-        
-        This reduces overestimation bias!
-        
-        Args:
-            batch: Tuple of (states, actions, rewards, next_states, dones)
-            
-        Returns:
-            Loss value
+
+        Epsilon decay defaults to per-episode control in the outer training loop
+        (pass decay_epsilon=True only if stepping decay per batch).
         """
         states, actions, rewards, next_states, dones = batch
-        
+
         # Convert to tensors
         states = torch.FloatTensor(states).to(self.device)
         actions = torch.LongTensor(actions).to(self.device)
         rewards = torch.FloatTensor(rewards).to(self.device)
         next_states = torch.FloatTensor(next_states).to(self.device)
         dones = torch.FloatTensor(dones).to(self.device)
-        
-        # Current Q-values: Q(s, a)
-        current_q_values = self.policy_net(states).gather(1, actions.unsqueeze(1)).squeeze()
-        
+
+        # Current Q-values: Q(s, a) — squeeze(1) preserves batch dimension when batch_size == 1
+        current_q_values = self.policy_net(states).gather(1, actions.unsqueeze(1)).squeeze(1)
+
         # DDQN Target Q-values
         with torch.no_grad():
             # Step 1: Use policy network to SELECT best action for next state
             next_actions = self.policy_net(next_states).argmax(1)
-            
+
             # Step 2: Use target network to EVALUATE that action
-            next_q_values = self.target_net(next_states).gather(1, next_actions.unsqueeze(1)).squeeze()
-            
+            next_q_values = self.target_net(next_states).gather(1, next_actions.unsqueeze(1)).squeeze(1)
+
             # Target: r + gamma * Q_target(s', argmax_a Q_policy(s', a))
             target_q_values = rewards + (1 - dones) * self.gamma * next_q_values
-        
+
         # Compute loss
         loss = self.criterion(current_q_values, target_q_values)
-        
+
         # Optimize
         self.optimizer.zero_grad()
         loss.backward()
-        
+
         # Gradient clipping (prevents exploding gradients)
         torch.nn.utils.clip_grad_norm_(self.policy_net.parameters(), max_norm=10.0)
-        
+
         self.optimizer.step()
-        
+
         # Update step counter
         self.steps += 1
-        
+
         # Update target network periodically
         if self.steps % self.target_update_freq == 0:
             self.update_target_network()
-        
-        # Decay epsilon
-        self.decay_epsilon()
-        
+
+        if decay_epsilon:
+            self.decay_epsilon()
+
         return loss.item()
     
     def update_target_network(self):
@@ -241,17 +239,27 @@ class DDQNAgent:
     
     def load(self, filepath: str):
         """
-        Load agent state
-        
+        Load agent state from a trusted checkpoint file.
+
         Args:
             filepath: Path to checkpoint
         """
-        checkpoint = torch.load(filepath, map_location=self.device)
+        # weights_only=False required on PyTorch >=2.6 because checkpoints store numpy metric scalars
+        checkpoint = torch.load(filepath, map_location=self.device, weights_only=False)
+        if not isinstance(checkpoint, dict) or 'policy_net_state_dict' not in checkpoint:
+            raise ValueError(f"Invalid DDQN checkpoint format in {filepath}")
+
         self.policy_net.load_state_dict(checkpoint['policy_net_state_dict'])
-        self.target_net.load_state_dict(checkpoint['target_net_state_dict'])
-        self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-        self.epsilon = checkpoint['epsilon']
-        self.steps = checkpoint['steps']
+        if 'target_net_state_dict' in checkpoint:
+            self.target_net.load_state_dict(checkpoint['target_net_state_dict'])
+        else:
+            self.target_net.load_state_dict(checkpoint['policy_net_state_dict'])
+
+        if 'optimizer_state_dict' in checkpoint:
+            self.optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+
+        self.epsilon = float(checkpoint.get('epsilon', self.epsilon))
+        self.steps = int(checkpoint.get('steps', 0))
         print(f"📂 Model loaded from {filepath}")
     
     def set_eval_mode(self):

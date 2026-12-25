@@ -27,6 +27,7 @@ sys.path.insert(0, str(RL_DIR))        # so 'replay_buffer' is importable
 
 from services.sumo_controller import SumoController
 from ml.ddqn_agent import DDQNAgent
+from ml.state_extractor import ACTION_DIM, STATE_DIM, extract_traffic_state
 from replay_buffer import ReplayBuffer
 
 
@@ -39,8 +40,8 @@ class Config:
     WARMUP_STEPS        = 50        # Skip first 300 steps before recording metrics
 
     # Agent
-    STATE_DIM           = 25         # Universal 25-value state
-    ACTION_DIM          = 4          # 4 TLS phases
+    STATE_DIM           = STATE_DIM   # Universal 25-value state
+    ACTION_DIM          = ACTION_DIM  # 4 TLS phases
     LR                  = 0.0005
     GAMMA               = 0.99
     EPSILON_START       = 1.0
@@ -99,8 +100,7 @@ class Config:
 
 class StateExtractor:
     """
-    Extracts universal 25-value state from SUMO via TraCI.
-    Network-agnostic: configured via edges/lanes dicts from NETWORK_CONFIGS.
+    Delegates 25-value SUMO observation building to ml.state_extractor.
     """
 
     def __init__(self, sumo: SumoController, net_cfg: dict, cfg: Config):
@@ -111,110 +111,14 @@ class StateExtractor:
         self.cfg    = cfg
 
     def get_state(self, current_phase: int, time_in_phase: int) -> np.ndarray:
-        directions = ["north", "south", "east", "west"]
-
-        # ── Local (18 values) ─────────────────────────────────────────────
-        queues = [self._queue(d)  for d in directions]
-        waits  = [self._wait(d)   for d in directions]
-        speeds = [self._speed(d)  for d in directions]
-        emergencies = [self._emergency(d) for d in directions]
-
-        # ── Neighbor context (4 values) ───────────────────────────────────
-        try:
-            all_tls = self.sumo.conn.trafficlight.getIDList()
-            neighbor_queues, neighbor_waits, neighbor_speeds = [], [], []
-            for tid in all_tls:
-                if tid == self.tls_id:
-                    continue
-                controlled = self.sumo.conn.trafficlight.getControlledLanes(tid)
-                for lane in controlled[:2]:  # Sample first 2 lanes per TLS
-                    neighbor_queues.append(
-                        self.sumo.conn.lane.getLastStepHaltingNumber(lane))
-                    neighbor_waits.append(
-                        self.sumo.conn.lane.getWaitingTime(lane))
-                    neighbor_speeds.append(
-                        self.sumo.conn.lane.getLastStepMeanSpeed(lane))
-            avg_nq = np.mean(neighbor_queues) if neighbor_queues else 0.0
-            avg_nw = np.mean(neighbor_waits)  if neighbor_waits  else 0.0
-            avg_ns = np.mean(neighbor_speeds) if neighbor_speeds else 0.0
-            nc     = min(len(all_tls) - 1, 9) / 9.0
-        except Exception:
-            avg_nq, avg_nw, avg_ns, nc = 0.0, 0.0, 0.0, 0.0
-
-        # ── Global (3 values) ─────────────────────────────────────────────
-        try:
-            vids         = self.sumo.conn.vehicle.getIDList()
-            total_veh    = len(vids)
-            avg_net_spd  = (np.mean([self.sumo.conn.vehicle.getSpeed(v)
-                                     for v in vids]) if vids else 0.0)
-            total_wait   = sum(self.sumo.conn.vehicle.getWaitingTime(v)
-                               for v in vids)
-        except Exception:
-            total_veh, avg_net_spd, total_wait = 0, 0.0, 0.0
-
-        # ── Assemble & normalise ───────────────────────────────────────────
-        cfg = self.cfg
-        state = np.array([
-            # Local queues (4)
-            *[q / cfg.MAX_QUEUE for q in queues],
-            # Local waits (4)
-            *[w / cfg.MAX_WAIT  for w in waits],
-            # Local speeds (4)
-            *[s / cfg.MAX_SPEED for s in speeds],
-            # Emergency flags (4)
-            *emergencies,
-            # Phase info (2)
-            current_phase / 3.0,
-            min(time_in_phase, cfg.MAX_TIME_IN_PHASE) / cfg.MAX_TIME_IN_PHASE,
-            # Neighbour context (4)
-            avg_nq / cfg.MAX_QUEUE,
-            avg_nw / cfg.MAX_WAIT,
-            avg_ns / cfg.MAX_SPEED,
-            nc,
-            # Global (3)
-            total_veh   / cfg.MAX_VEHICLES,
-            avg_net_spd / cfg.MAX_SPEED,
-            total_wait  / cfg.MAX_TOTAL_WAIT,
-        ], dtype=np.float32)
-
-        return np.clip(state, 0.0, 1.0)
-
-    # ── Helpers ───────────────────────────────────────────────────────────
-    def _queue(self, direction: str) -> float:
-        try:
-            return self.sumo.conn.lane.getLastStepHaltingNumber(
-                self.lanes[direction])
-        except Exception:
-            return 0.0
-
-    def _wait(self, direction: str) -> float:
-        try:
-            vids = self.sumo.conn.edge.getLastStepVehicleIDs(
-                self.edges[direction])
-            if not vids:
-                return 0.0
-            return np.mean([self.sumo.conn.vehicle.getWaitingTime(v)
-                            for v in vids])
-        except Exception:
-            return 0.0
-
-    def _speed(self, direction: str) -> float:
-        try:
-            return self.sumo.conn.edge.getLastStepMeanSpeed(
-                self.edges[direction])
-        except Exception:
-            return 0.0
-
-    def _emergency(self, direction: str) -> float:
-        try:
-            vids = self.sumo.conn.edge.getLastStepVehicleIDs(
-                self.edges[direction])
-            for v in vids:
-                if self.sumo.conn.vehicle.getTypeID(v) == "emergency":
-                    return 1.0
-            return 0.0
-        except Exception:
-            return 0.0
+        return extract_traffic_state(
+            conn=self.sumo.conn,
+            tls_id=self.tls_id,
+            edges=self.edges,
+            lanes=self.lanes,
+            current_phase=current_phase,
+            time_in_phase=time_in_phase,
+        )
 
 
 # ── Reward function ───────────────────────────────────────────────────────────

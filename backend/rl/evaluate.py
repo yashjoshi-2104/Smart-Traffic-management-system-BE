@@ -24,47 +24,29 @@ sys.path.insert(0, str(RL_DIR))
 
 from services.sumo_controller import SumoController
 from ml.ddqn_agent import DDQNAgent
+from ml.state_extractor import ACTION_DIM, STATE_DIM, extract_traffic_state
+from networks import NETWORK_CONFIGS
 
 
 # ── Network configs ───────────────────────────────────────────────────────────
 NETWORKS = [
     {
-        "name":      "simple_intersection",
-        "config":    str(REPO_ROOT / "sumo" / "configs" / "tls_test.sumocfg"),
-        "tls_id":    "center",
-        "port":      8817,
-        "edges": {
-            "north": "north_in", "south": "south_in",
-            "east":  "east_in",  "west":  "west_in",
-        },
-        "lanes": {
-            "north": "north_in_0", "south": "south_in_0",
-            "east":  "east_in_0",  "west":  "west_in_0",
-        },
+        "name":   "simple_intersection",
+        "config": NETWORK_CONFIGS["simple_intersection"]["config_file"],
+        "tls_id": NETWORK_CONFIGS["simple_intersection"]["tls_id"],
+        "port":   8817,
+        "edges":  NETWORK_CONFIGS["simple_intersection"]["edges"],
+        "lanes":  NETWORK_CONFIGS["simple_intersection"]["lanes"],
     },
     {
-        "name":      "urban_arterial",
-        "config":    str(REPO_ROOT / "sumo" / "configs" / "urban_arterial.sumocfg"),
-        "tls_id":    "B1",
-        "port":      8818,
-        "edges": {
-            "north": "B2B1", "south": "A1B1",
-            "east":  "C1B1", "west":  "B0B1",
-        },
-        "lanes": {
-            "north": "B2B1_0", "south": "A1B1_0",
-            "east":  "C1B1_0", "west":  "B0B1_0",
-        },
+        "name":   "urban_arterial",
+        "config": NETWORK_CONFIGS["urban_arterial"]["config_file"],
+        "tls_id": NETWORK_CONFIGS["urban_arterial"]["tls_id"],
+        "port":   8818,
+        "edges":  NETWORK_CONFIGS["urban_arterial"]["edges"],
+        "lanes":  NETWORK_CONFIGS["urban_arterial"]["lanes"],
     },
 ]
-
-# ── Normalization (must match training) ───────────────────────────────────────
-MAX_QUEUE      = 20
-MAX_WAIT       = 60.0
-MAX_SPEED      = 15.0
-MAX_TIME       = 60.0
-MAX_VEHICLES   = 1000.0
-MAX_TOTAL_WAIT = 100.0
 
 EVAL_STEPS     = 500    # Steps per episode
 WARMUP_STEPS   = 50     # Skip first N steps before recording
@@ -73,74 +55,14 @@ WARMUP_STEPS   = 50     # Skip first N steps before recording
 # ── State extractor ───────────────────────────────────────────────────────────
 
 def get_state(sumo, net, current_phase, time_in_phase):
-    directions = ["north", "south", "east", "west"]
-    edges = net["edges"]
-    lanes = net["lanes"]
-    tls_id = net["tls_id"]
-
-    def queue(d):
-        try: return float(sumo.conn.lane.getLastStepHaltingNumber(lanes[d]))
-        except: return 0.0
-
-    def wait(d):
-        try:
-            vids = sumo.conn.edge.getLastStepVehicleIDs(edges[d])
-            return float(np.mean([sumo.conn.vehicle.getWaitingTime(v) for v in vids])) if vids else 0.0
-        except: return 0.0
-
-    def speed(d):
-        try: return float(sumo.conn.edge.getLastStepMeanSpeed(edges[d]))
-        except: return 0.0
-
-    def emergency(d):
-        try:
-            vids = sumo.conn.edge.getLastStepVehicleIDs(edges[d])
-            return 1.0 if any(sumo.conn.vehicle.getTypeID(v) == "emergency" for v in vids) else 0.0
-        except: return 0.0
-
-    # Neighbor context
-    try:
-        all_tls = sumo.conn.trafficlight.getIDList()
-        nq, nw, ns = [], [], []
-        for tid in all_tls:
-            if tid == tls_id: continue
-            for lane in sumo.conn.trafficlight.getControlledLanes(tid)[:2]:
-                nq.append(sumo.conn.lane.getLastStepHaltingNumber(lane))
-                nw.append(sumo.conn.lane.getWaitingTime(lane))
-                ns.append(sumo.conn.lane.getLastStepMeanSpeed(lane))
-        avg_nq = float(np.mean(nq)) if nq else 0.0
-        avg_nw = float(np.mean(nw)) if nw else 0.0
-        avg_ns = float(np.mean(ns)) if ns else 0.0
-        nc     = min(len(all_tls) - 1, 9) / 9.0
-    except:
-        avg_nq = avg_nw = avg_ns = nc = 0.0
-
-    # Global
-    try:
-        vids    = sumo.conn.vehicle.getIDList()
-        total_v = len(vids)
-        avg_spd = float(np.mean([sumo.conn.vehicle.getSpeed(v) for v in vids])) if vids else 0.0
-        tot_w   = sum(sumo.conn.vehicle.getWaitingTime(v) for v in vids)
-    except:
-        total_v = 0; avg_spd = 0.0; tot_w = 0.0
-
-    state = np.array([
-        *[queue(d)     / MAX_QUEUE for d in directions],
-        *[wait(d)      / MAX_WAIT  for d in directions],
-        *[speed(d)     / MAX_SPEED for d in directions],
-        *[emergency(d)             for d in directions],
-        current_phase / 3.0,
-        min(time_in_phase, MAX_TIME) / MAX_TIME,
-        avg_nq / MAX_QUEUE,
-        avg_nw / MAX_WAIT,
-        avg_ns / MAX_SPEED,
-        nc,
-        total_v / MAX_VEHICLES,
-        avg_spd / MAX_SPEED,
-        tot_w   / MAX_TOTAL_WAIT,
-    ], dtype=np.float32)
-
-    return np.clip(state, 0.0, 1.0)
+    return extract_traffic_state(
+        conn=sumo.conn,
+        tls_id=net["tls_id"],
+        edges=net["edges"],
+        lanes=net["lanes"],
+        current_phase=current_phase,
+        time_in_phase=time_in_phase,
+    )
 
 
 # ── Metric collection ─────────────────────────────────────────────────────────
@@ -172,7 +94,7 @@ def collect_step_metrics(sumo):
             "vehicle_count": len(vids),
             "emerg_wait":    emerg_wait,
         }
-    except:
+    except Exception:
         return {"avg_wait": 0.0, "avg_speed": 0.0, "queue": 0,
                 "stopped": 0, "vehicle_count": 0, "emerg_wait": 0.0}
 
@@ -248,7 +170,7 @@ def evaluate(model_path: str, num_episodes: int = 5):
     # Load trained agent
     print("🤖 Loading DDQN agent...")
     agent = DDQNAgent(
-        state_dim=25, action_dim=4,
+        state_dim=STATE_DIM, action_dim=ACTION_DIM,
         lr=0.0005, gamma=0.99,
         epsilon_start=0.0, epsilon_end=0.0, epsilon_decay=1.0,
     )

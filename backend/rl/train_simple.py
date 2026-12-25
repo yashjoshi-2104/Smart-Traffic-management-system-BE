@@ -28,9 +28,9 @@ REPO_ROOT = BACKEND_DIR.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 from ml.ddqn_agent import DDQNAgent
+from ml.state_extractor import ACTION_DIM, STATE_DIM, extract_traffic_state
 from rl.replay_buffer import ReplayBuffer
 from services.sumo_controller import SumoController
-from ml.ddqn_controller import DDQNController
 
 # Allow SUMO_BASE_PATH env override; defaults to <repo>/sumo
 SUMO_BASE_PATH = Path(os.environ.get("SUMO_BASE_PATH", str(REPO_ROOT / "sumo")))
@@ -55,8 +55,8 @@ CONFIG = {
     'port':             8817,
     'episodes':         3000,
     'max_steps':        600,
-    'state_dim':        25,
-    'action_dim':       4,
+    'state_dim':        STATE_DIM,
+    'action_dim':       ACTION_DIM,
     'batch_size':       128,
     'buffer_capacity':  100000,
     'epsilon_start':    1.0,
@@ -132,27 +132,32 @@ def train():
             sumo.start()
             sumo.set_manual_control(CONFIG['tls_id'])
 
-            controller = DDQNController(
-                sumo_controller=sumo,
-                model_path="SKIP_LOAD",
-                tls_id=CONFIG['tls_id'],
-                edges=CONFIG['edges'],
-                lanes=CONFIG['lanes'],
-            )
-            controller.agent = agent
-
+            current_phase      = 0
+            time_in_phase      = 0
             episode_reward     = 0
             episode_wait_times = []
 
             for step in range(CONFIG['max_steps']):
                 try:
-                    state  = controller._get_state()
+                    state  = extract_traffic_state(
+                        sumo.conn, CONFIG['tls_id'], CONFIG['edges'], CONFIG['lanes'],
+                        current_phase, time_in_phase,
+                    )
                     action = agent.select_action(state)
+
+                    if action != current_phase:
+                        time_in_phase = 0
+                        current_phase = action
+                    else:
+                        time_in_phase += 1
 
                     sumo.set_traffic_light_phase(CONFIG['tls_id'], action)
                     sumo.step()
 
-                    next_state = controller._get_state()
+                    next_state = extract_traffic_state(
+                        sumo.conn, CONFIG['tls_id'], CONFIG['edges'], CONFIG['lanes'],
+                        current_phase, time_in_phase,
+                    )
 
                     detailed = sumo.get_detailed_state()
                     vehicles = detailed.get('vehicles', {})
@@ -184,9 +189,6 @@ def train():
             avg_wait = np.mean(episode_wait_times) if episode_wait_times else 0.0
             episode_rewards.append(episode_reward)
             episode_waits.append(avg_wait)
-
-            if episode % agent.target_update_freq == 0:
-                agent.update_target_network()
 
             # ── Checkpointing & best model save ────────────────────────────
             if (episode + 1) % CONFIG['checkpoint_every'] == 0:
