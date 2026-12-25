@@ -60,13 +60,6 @@ export interface MetricsHistory {
 }
 
 // ─── API Models ────────────────────────────────────────────────────────────
-export interface SimulationStatus {
-  is_running: boolean;
-  step_count: number;
-  rl_mode: string;
-  sync_status: Record<string, unknown>;
-}
-
 export interface TrafficLight {
   id: string;
   phases?: string[];

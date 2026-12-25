@@ -158,8 +158,6 @@ def train():
 
                     if vehicles:
                         avg_wait     = sum(v['waiting_time'] for v in vehicles.values()) / len(vehicles)
-                        prev_wait    = episode_wait_times[-1] if episode_wait_times else avg_wait
-                       #throughput   = sumo.get_total_vehicles_passed()
                         reward       = -avg_wait / 86.0
                     else:
                         avg_wait = 0.0
